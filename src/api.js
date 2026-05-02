@@ -16,10 +16,20 @@ async function request(path, options = {}) {
   });
 
   const text = await response.text();
-  const body = text ? JSON.parse(text) : null;
+  const contentType = response.headers.get('content-type') || '';
+  const looksLikeJson = contentType.includes('application/json') || text.trim().startsWith('{') || text.trim().startsWith('[');
+  const body = text && looksLikeJson ? JSON.parse(text) : null;
 
   if (!response.ok) {
-    throw new ApiError(body?.error || 'Request failed', response.status, body?.issues || body);
+    throw new ApiError(body?.error || `Request failed with status ${response.status}`, response.status, body?.issues || body);
+  }
+
+  if (text && !looksLikeJson) {
+    throw new ApiError(
+      'The API returned a web page instead of JSON. Check that the backend or Vercel API routes are deployed.',
+      response.status,
+      text.slice(0, 180)
+    );
   }
 
   return body;

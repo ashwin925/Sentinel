@@ -11,9 +11,26 @@ export class JsonStore {
   constructor(filePath = process.env.SENTINEL_DATA_FILE || defaultFile) {
     this.filePath = path.resolve(filePath);
     this.data = null;
+    this.memoryOnly = process.env.VERCEL === '1' || process.env.SENTINEL_MEMORY_STORE === '1';
   }
 
   async init() {
+    if (globalThis.__sentinelData && this.memoryOnly) {
+      this.data = globalThis.__sentinelData;
+      return;
+    }
+
+    if (this.memoryOnly) {
+      this.data = {
+        ...structuredClone(seedData),
+        events: [
+          this.event('system', 'Vercel runtime initialized', 'Serverless API loaded seeded operational data for this deployment instance.', 'info')
+        ]
+      };
+      globalThis.__sentinelData = this.data;
+      return;
+    }
+
     await fs.mkdir(path.dirname(this.filePath), { recursive: true });
     try {
       const raw = await fs.readFile(this.filePath, 'utf8');
@@ -61,6 +78,10 @@ export class JsonStore {
   }
 
   async save() {
+    if (this.memoryOnly) {
+      globalThis.__sentinelData = this.data;
+      return;
+    }
     await fs.writeFile(this.filePath, JSON.stringify(this.data, null, 2));
   }
 
